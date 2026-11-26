@@ -49,7 +49,7 @@ export function Navbar() {
           <span className="font-display text-2xl leading-none tracking-wide">JUSTPLAY</span>
         </Link>
 
-        <div className="hidden items-center gap-8 md:flex">
+        <div className="hidden items-center gap-8 lg:flex">
           {links.map((l) => (
             <Link
               key={l.to}
@@ -61,7 +61,7 @@ export function Navbar() {
           ))}
         </div>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-3 lg:flex">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground">
             <MapPin className="h-3.5 w-3.5 text-primary" /> Kanpur
           </span>
@@ -120,7 +120,7 @@ export function Navbar() {
         </div>
 
         <button
-          className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-foreground md:hidden"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-foreground lg:hidden"
           onClick={() => setOpen((v) => !v)}
           aria-label={open ? "Close menu" : "Open menu"}
         >
@@ -132,12 +132,12 @@ export function Navbar() {
         <div
           aria-hidden="true"
           onClick={() => setOpen(false)}
-          className="absolute inset-x-0 top-full -z-10 h-screen bg-ink/40 backdrop-blur-[1px] md:hidden"
+          className="absolute inset-x-0 top-full -z-10 h-screen bg-ink/40 backdrop-blur-[1px] lg:hidden"
         />
       ) : null}
 
       {open ? (
-        <div className="border-t border-border bg-background px-4 pb-5 pt-3 md:hidden">
+        <div className="border-t border-border bg-background px-4 pb-5 pt-3 lg:hidden">
           <div className="flex flex-col gap-1">
             {links.map((l) => (
               <Link
