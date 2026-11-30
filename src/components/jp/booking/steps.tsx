@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { Check, Smartphone, CreditCard, Landmark, ChevronDown, Gift } from "lucide-react";
 import type { Slot, VenueDetail } from "@/data/venues";
 import {
@@ -8,6 +7,7 @@ import {
   upcomingDays,
   type PriceBreakdown,
 } from "@/lib/booking";
+import { computeFees, usePricingCharges } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 
 export const stepTitles = ["Sport & date", "Time slot", "Summary", "Payment", "Confirmed"];
@@ -121,9 +121,7 @@ export function SummaryStep({
   slots,
   breakdown,
   creditApplied = 0,
-  pointsUsed = 0,
   courtName,
-  invoice,
 }: {
   venue: VenueDetail;
   sport: string;
@@ -131,14 +129,7 @@ export function SummaryStep({
   slots: Slot[];
   breakdown: PriceBreakdown;
   creditApplied?: number;
-  pointsUsed?: number;
   courtName?: string | null;
-  /** GST invoice option — omitted when signed out. */
-  invoice?: {
-    profile: { companyName: string; gstNumber: string } | null;
-    checked: boolean;
-    onChange: (v: boolean) => void;
-  };
 }) {
   const rows: Array<[string, string]> = [
     ["Venue", venue.name],
@@ -164,36 +155,7 @@ export function SummaryStep({
           ))}
         </dl>
       </div>
-      {invoice ? (
-        <div className="surface-card rounded-2xl p-4">
-          {invoice.profile ? (
-            <label className="flex cursor-pointer items-start gap-3">
-              <input
-                type="checkbox"
-                checked={invoice.checked}
-                onChange={(e) => invoice.onChange(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-[var(--primary)]"
-              />
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold">Need a GST invoice?</span>
-                <span className="block text-xs text-muted-foreground">
-                  Share {invoice.profile.companyName} · {invoice.profile.gstNumber} with the venue.
-                  The venue issues the invoice.
-                </span>
-              </span>
-            </label>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              Booking for your company?{" "}
-              <Link to="/corporate-profile" className="font-semibold text-primary hover:underline">
-                Add your corporate profile
-              </Link>{" "}
-              to get a GST invoice.
-            </p>
-          )}
-        </div>
-      ) : null}
-      <PriceCard breakdown={breakdown} creditApplied={creditApplied} pointsUsed={pointsUsed} />
+      <PriceCard breakdown={breakdown} creditApplied={creditApplied} />
     </div>
   );
 }
@@ -201,13 +163,13 @@ export function SummaryStep({
 export function PriceCard({
   breakdown,
   creditApplied = 0,
-  pointsUsed = 0,
 }: {
   breakdown: PriceBreakdown;
   creditApplied?: number;
-  pointsUsed?: number;
 }) {
-  const payable = Math.max(0, breakdown.total - creditApplied);
+  const charges = usePricingCharges();
+  const fees = computeFees(breakdown.basePrice, charges);
+  const payable = Math.max(0, fees.total - creditApplied);
   return (
     <div className="surface-card rounded-2xl p-4">
       <h3 className="mb-3 font-sans text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
@@ -218,12 +180,17 @@ export function PriceCard({
           label={`Slot charges (${formatDuration(breakdown.durationMinutes)})`}
           value={formatINR(breakdown.basePrice)}
         />
-        <Row label="Platform fee (5%)" value={formatINR(breakdown.platformFee)} />
-        <Row label="GST (18%)" value={formatINR(breakdown.gst)} />
+        {fees.items.map((it) => (
+          <Row
+            key={it.code}
+            label={it.kind === "percent" ? `${it.label} (${it.value}%)` : it.label}
+            value={formatINR(it.amount)}
+          />
+        ))}
         {creditApplied > 0 ? (
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
-              <Gift className="h-3.5 w-3.5" /> Reward points{pointsUsed > 0 ? ` (${pointsUsed.toLocaleString("en-IN")} pts)` : ""}
+              <Gift className="h-3.5 w-3.5" /> Reward credit applied
             </span>
             <span className="font-semibold text-primary">-{formatINR(creditApplied)}</span>
           </div>
@@ -252,72 +219,6 @@ export type PaymentMethod = "upi" | "card" | "netbanking";
 
 const upiApps = ["Google Pay", "PhonePe", "Paytm", "BHIM"];
 
-export type PointsRedeemProps = {
-  balance: number;
-  /** Highest points usable on this booking under the admin's rules. */
-  maxPoints: number;
-  /** ₹ discount that maximum gives. */
-  maxCreditInr: number;
-  maxPercent: number;
-  minPoints: number;
-  enabled: boolean;
-  onToggle: (on: boolean) => void;
-};
-
-function PointsRedeemCard({
-  balance,
-  maxPoints,
-  maxCreditInr,
-  maxPercent,
-  minPoints,
-  enabled,
-  onToggle,
-}: PointsRedeemProps) {
-  if (balance <= 0) return null;
-  const usable = maxPoints > 0 && maxPoints >= minPoints;
-  return (
-    <div className="flex items-center gap-3 rounded-2xl border border-primary/40 bg-primary/5 p-4">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-        <Gift className="h-4.5 w-4.5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-foreground">
-          {usable
-            ? `Use ${maxPoints.toLocaleString("en-IN")} points — save ${formatINR(maxCreditInr)}`
-            : `You have ${balance.toLocaleString("en-IN")} reward points`}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {usable
-            ? `You have ${balance.toLocaleString("en-IN")} pts · up to ${maxPercent}% of a booking`
-            : minPoints > balance
-              ? `You need at least ${minPoints.toLocaleString("en-IN")} points to redeem`
-              : "Points can't be used on this booking"}
-        </p>
-      </div>
-      {usable ? (
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          aria-label="Use reward points"
-          onClick={() => onToggle(!enabled)}
-          className={cn(
-            "relative h-6 w-11 shrink-0 rounded-full transition-colors",
-            enabled ? "bg-primary" : "bg-border",
-          )}
-        >
-          <span
-            className={cn(
-              "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all",
-              enabled ? "left-[22px]" : "left-0.5",
-            )}
-          />
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 export function PaymentStep({
   method,
   onMethodChange,
@@ -326,8 +227,7 @@ export function PaymentStep({
   onUpiIdChange,
   error,
   creditApplied = 0,
-  pointsUsed = 0,
-  points,
+  availableCredit = 0,
   savedUpiMethods = [],
 }: {
   method: PaymentMethod;
@@ -337,9 +237,7 @@ export function PaymentStep({
   onUpiIdChange: (v: string) => void;
   error?: string | null;
   creditApplied?: number;
-  pointsUsed?: number;
-  /** Reward-points redemption controls (hidden when the program is off). */
-  points?: PointsRedeemProps;
+  availableCredit?: number;
   /** Saved UPI IDs from the user's profile — shown as quick-select chips
    *  so returning users don't have to retype a UPI ID every checkout. */
   savedUpiMethods?: { id: string; maskedIdentifier: string; isDefault: boolean }[];
@@ -348,7 +246,18 @@ export function PaymentStep({
     <div className="flex flex-col gap-5">
       <h2 className="text-2xl leading-none">Payment</h2>
 
-      {points ? <PointsRedeemCard {...points} /> : null}
+      {availableCredit > 0 ? (
+        <div className="flex items-center gap-3 rounded-2xl border border-primary/40 bg-primary/5 p-4">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+            <Gift className="h-4.5 w-4.5" />
+          </span>
+          <p className="text-sm font-semibold text-foreground">
+            {creditApplied > 0
+              ? `Reward credit applied: -${formatINR(creditApplied)}`
+              : `You have ${formatINR(availableCredit)} reward credit`}
+          </p>
+        </div>
+      ) : null}
 
       <div
         className={cn(
@@ -475,7 +384,7 @@ export function PaymentStep({
         </p>
       ) : null}
 
-      <PriceCard breakdown={breakdown} creditApplied={creditApplied} pointsUsed={pointsUsed} />
+      <PriceCard breakdown={breakdown} creditApplied={creditApplied} />
     </div>
   );
 }

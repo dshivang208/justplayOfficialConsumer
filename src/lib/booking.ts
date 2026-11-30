@@ -1,6 +1,5 @@
 import type { Slot } from "@/data/venues";
-
-export const PLATFORM_FEE_RATE = 0.05;
+import { computeFees, type FeeItem } from "@/lib/pricing";
 
 export type PriceBreakdown = {
   slotCount: number;
@@ -11,21 +10,23 @@ export type PriceBreakdown = {
   basePrice: number;
   platformFee: number;
   gst: number;
+  /** Every admin-configured charge on top of the slot price. */
+  items: FeeItem[];
   total: number;
 };
 
 export function calculatePrice(slots: Slot[]): PriceBreakdown {
   const basePrice = slots.reduce((sum, s) => sum + s.price, 0);
   const durationMinutes = slots.reduce((sum, s) => sum + (s.endMinutes - s.startMinutes), 0);
-  const platformFee = Math.round(basePrice * PLATFORM_FEE_RATE);
-  const gst = Math.round((basePrice + platformFee) * 0.18);
+  const fees = computeFees(basePrice);
   return {
     slotCount: slots.length,
     durationMinutes,
     basePrice,
-    platformFee,
-    gst,
-    total: basePrice + platformFee + gst,
+    platformFee: fees.platformFee,
+    gst: fees.gst,
+    items: fees.items,
+    total: fees.total,
   };
 }
 
