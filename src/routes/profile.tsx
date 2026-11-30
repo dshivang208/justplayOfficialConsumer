@@ -1,9 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
-  Bell,
-  Building2,
   Camera,
   ChevronRight,
   CreditCard,
@@ -27,6 +25,7 @@ import { usePaymentMethods } from "@/lib/paymentMethods";
 import { useCommunity } from "@/lib/community";
 import { relativeDayLabel } from "@/lib/games";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/lib/supabaseClient";
 
 export const Route = createFileRoute("/profile")({
   head: () => {
@@ -98,6 +97,72 @@ function ProfilePage() {
   const [saved, setSaved] = useState(false);
   const [addMethodOpen, setAddMethodOpen] = useState(false);
   const [busyMethodId, setBusyMethodId] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
+
+  // Square-crop + shrink to 400px JPEG in the browser so uploads stay tiny.
+  const resizeImage = (file: File) =>
+    new Promise<Blob>((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const side = Math.min(img.width, img.height);
+        const out = Math.min(400, side);
+        const c = document.createElement("canvas");
+        c.width = out;
+        c.height = out;
+        c.getContext("2d")!.drawImage(
+          img,
+          (img.width - side) / 2,
+          (img.height - side) / 2,
+          side,
+          side,
+          0,
+          0,
+          out,
+          out,
+        );
+        URL.revokeObjectURL(url);
+        c.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not process image."))), "image/jpeg", 0.85);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("That file isn't a readable image."));
+      };
+      img.src = url;
+    });
+
+  const onPhotoPicked = async (file: File | undefined) => {
+    if (!file || !user) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please choose an image file.");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      toast.error("Image is too large. Pick one under 15 MB.");
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      const uid = sess.session?.user.id;
+      if (!uid) throw new Error("Please log in again.");
+      const blob = await resizeImage(file);
+      const path = `${uid}/avatar-${Date.now()}.jpg`;
+      const { error } = await supabase.storage
+        .from("avatars")
+        .upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
+      if (error) throw new Error(error.message);
+      const { data } = supabase.storage.from("avatars").getPublicUrl(path);
+      updateProfile({ avatar: data.publicUrl });
+      toast.success("Profile photo updated");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't upload photo.");
+    } finally {
+      setPhotoBusy(false);
+      if (photoInput.current) photoInput.current.value = "";
+    }
+  };
 
   useEffect(() => {
     setEmail(user?.email ?? "");
@@ -157,15 +222,36 @@ function ProfilePage() {
         <section className="surface-card mt-6 rounded-2xl p-4 sm:p-5">
           <div className="flex items-center gap-4">
             <div className="relative">
-              <span className="gradient-primary flex h-16 w-16 items-center justify-center rounded-full font-display text-2xl text-primary-foreground">
-                {initials || "JP"}
-              </span>
+              {user.avatar ? (
+                <img
+                  src={user.avatar}
+                  alt={user.name}
+                  className="h-16 w-16 rounded-full object-cover"
+                />
+              ) : (
+                <span className="gradient-primary flex h-16 w-16 items-center justify-center rounded-full font-display text-2xl text-primary-foreground">
+                  {initials || "JP"}
+                </span>
+              )}
+              <input
+                ref={photoInput}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void onPhotoPicked(e.target.files?.[0])}
+              />
               <button
                 type="button"
                 aria-label="Upload profile photo"
-                className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-background text-muted-foreground hover:text-primary"
+                disabled={photoBusy}
+                onClick={() => photoInput.current?.click()}
+                className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-background text-muted-foreground hover:text-primary disabled:opacity-60"
               >
-                <Camera className="h-3.5 w-3.5" />
+                {photoBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5" />
+                )}
               </button>
             </div>
             <div className="min-w-0">
@@ -372,58 +458,14 @@ function ProfilePage() {
 
         <section className="surface-card mt-5 rounded-2xl p-2">
           <Link
-            to="/game-history"
-            className="flex items-center justify-between gap-3 rounded-xl px-3 py-3 hover:bg-secondary"
-          >
-            <div>
-              <p className="text-sm font-semibold">Game history</p>
-              <p className="text-xs text-muted-foreground">Games you hosted or played</p>
-            </div>
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          </Link>
-          <Link
             to="/invite"
             className="flex items-center justify-between gap-3 rounded-xl px-3 py-3 hover:bg-secondary"
           >
             <div>
               <p className="text-sm font-semibold">Invite & Rewards</p>
               <p className="text-xs text-muted-foreground">
-                {balance.toLocaleString("en-IN")} reward points
+                ₹{balance.toLocaleString("en-IN")} credit available
               </p>
-            </div>
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          </Link>
-          <Link
-            to="/notifications"
-            className="flex items-center justify-between gap-3 rounded-xl px-3 py-3 hover:bg-secondary"
-          >
-            <div>
-              <p className="inline-flex items-center gap-1.5 text-sm font-semibold">
-                <Bell className="h-4 w-4 text-primary" /> Notifications
-              </p>
-              <p className="text-xs text-muted-foreground">Booking updates, replies and offers</p>
-            </div>
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          </Link>
-          <Link
-            to="/corporate-profile"
-            className="flex items-center justify-between gap-3 rounded-xl px-3 py-3 hover:bg-secondary"
-          >
-            <div>
-              <p className="inline-flex items-center gap-1.5 text-sm font-semibold">
-                <Building2 className="h-4 w-4 text-primary" /> Corporate Profile
-              </p>
-              <p className="text-xs text-muted-foreground">GST details for business invoices</p>
-            </div>
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          </Link>
-          <Link
-            to="/friends"
-            className="flex items-center justify-between gap-3 rounded-xl px-3 py-3 hover:bg-secondary"
-          >
-            <div>
-              <p className="text-sm font-semibold">My Friends</p>
-              <p className="text-xs text-muted-foreground">Friends you can invite to games</p>
             </div>
             <ChevronRight className="h-4 w-4 text-muted-foreground" />
           </Link>
