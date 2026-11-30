@@ -306,7 +306,7 @@ function VenueDetailPage() {
             </header>
 
             <Card title="About this venue">
-              <p className="text-sm leading-relaxed text-muted-foreground">{venue.about}</p>
+              <p className="whitespace-pre-line break-words text-sm leading-relaxed text-muted-foreground">{venue.about}</p>
             </Card>
 
             <VenueGroupCard venueId={venue.id} venueName={venue.name} />
