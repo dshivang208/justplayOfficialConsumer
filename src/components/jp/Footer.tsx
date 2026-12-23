@@ -1,3 +1,4 @@
+import { SporynMark } from "./SporynMark";
 import { Link } from "@tanstack/react-router";
 import { Instagram, Mail, MapPin, Phone } from "lucide-react";
 import { cities } from "@/data/landing";
@@ -12,9 +13,9 @@ export function Footer() {
         <div className="md:col-span-2">
           <Link to="/" className="flex items-center gap-2">
             <span className="gradient-primary flex h-8 w-8 items-center justify-center rounded-lg font-display text-xl text-primary-foreground">
-              J
+              <SporynMark className="h-5 w-5" />
             </span>
-            <span className="font-display text-2xl leading-none tracking-wide">JUSTPLAY</span>
+            <span className="font-display text-2xl leading-none tracking-wide">SPORYN</span>
           </Link>
           <p className="mt-4 max-w-sm text-sm text-muted-foreground">
             Kanpur ka apna sports network. Book venues, host games, and find your crew — sab ek
@@ -25,7 +26,7 @@ export function Footer() {
               <a
                 key={i}
                 href="#"
-                aria-label="JustPlay social link"
+                aria-label="Sporyn social link"
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary"
               >
                 <Icon className="h-4 w-4" />
