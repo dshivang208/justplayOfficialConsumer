@@ -6,6 +6,7 @@ import { Button } from "@/components/jp/Button";
 import { SportTag } from "@/components/jp/SportTag";
 import { VenueMap } from "@/components/jp/VenueMap";
 import { VenueGroupCard } from "@/components/jp/VenueGroupCard";
+import { VenueEvents } from "@/components/jp/VenueEvents";
 import { useEffect, useState } from "react";
 import {
   fetchVenue,
@@ -310,6 +311,8 @@ function VenueDetailPage() {
             </Card>
 
             <VenueGroupCard venueId={venue.id} venueName={venue.name} />
+
+            <VenueEvents venueId={venue.id} />
 
             <Card title="Amenities">
               <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
